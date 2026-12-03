@@ -1,3 +1,4 @@
+import random
 import time
 from typing import Any, TypeVar
 
@@ -7,6 +8,15 @@ from app.errors import IntegrationUnavailableError
 from app.llm.base import LLMClient
 
 T = TypeVar("T", bound=BaseModel)
+
+# Exponential backoff (with jitter) for transient provider errors (rate-limit/
+# timeout/outage) -- confirmed necessary against the real Gemini free tier,
+# which returns intermittent 503 "high demand" errors. Malformed-output
+# retries (ValueError) get no delay: that's a model-output-quality issue, not
+# server load, and the failed attempt is already appended to context so the
+# next try can self-correct.
+BACKOFF_BASE_SECONDS = 1.0
+BACKOFF_MAX_SECONDS = 8.0
 
 
 class NodeExecutionError(Exception):
@@ -24,7 +34,7 @@ def generate_with_retry(
     prompt: str,
     schema: type[T],
     context: dict[str, Any],
-    max_retries: int = 2,
+    max_retries: int = 3,
 ) -> T:
     last_error: Exception | None = None
     attempt_context = dict(context)
@@ -35,7 +45,9 @@ def generate_with_retry(
             last_error = exc
             attempt_context = {**context, "previous_attempt_error": str(exc)}
             if attempt < max_retries:
-                time.sleep(0)  # placeholder for backoff; synchronous mock calls are instant
+                if isinstance(exc, IntegrationUnavailableError):
+                    delay = min(BACKOFF_MAX_SECONDS, BACKOFF_BASE_SECONDS * (2**attempt))
+                    time.sleep(delay * (0.5 + random.random()))  # noqa: S311 -- jitter, not crypto
                 continue
     raise NodeExecutionError(
         f"Exhausted {max_retries + 1} attempts generating {schema.__name__}: {last_error}"

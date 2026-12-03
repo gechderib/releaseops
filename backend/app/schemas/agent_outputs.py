@@ -6,7 +6,18 @@ into prompts -- never treated as instructions -- and the model's own output must
 conform to these shapes or be retried/marked failed, per the SRS grounding rules.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+# Must stay in sync with app.policy.allowlist.ALLOWLISTED_ACTIONS' keys. Kept
+# as a literal tuple here (rather than imported) so app/schemas has no
+# dependency on app/policy, and so Gemini's structured-output mode can enforce
+# it as a JSON schema enum -- a free `str` field let real Gemini invent
+# free-text action descriptions instead of sticking to the allowlist, which
+# silently broke the Action Planner node in real (non-mock) mode.
+ActionType = Literal["github_create_issue", "github_rerun_workflow"]
+RiskLevelStr = Literal["low", "medium", "high"]
 
 
 class EvidenceRef(BaseModel):
@@ -37,8 +48,8 @@ class ProbableCause(BaseModel):
 
 
 class RecommendedAction(BaseModel):
-    action_type: str
-    risk_level: str  # low|medium|high
+    action_type: ActionType
+    risk_level: RiskLevelStr
     requires_approval: bool = True
 
 
@@ -88,11 +99,20 @@ class IncidentReport(BaseModel):
 
 
 class ProposedActionOutput(BaseModel):
-    action_type: str
-    parameters: dict = Field(default_factory=dict)
-    risk_level: str
+    """Note: no generic `parameters: dict` field. Gemini's structured-output
+    mode rejects unconstrained-dict ("additionalProperties") schemas outright
+    -- and more importantly, the GitHub-call-critical identifiers
+    (repo_external_id, run_id) should never come from the model anyway, since
+    it reasons over untrusted log/diff content (SRS Section 8.3). The Action
+    Planner node fills those in from trusted graph state; only the free-text
+    issue title/body (content, not identifiers) comes from the model."""
+
+    action_type: ActionType
+    risk_level: RiskLevelStr
     requires_approval: bool = True
     rationale: str
+    issue_title: str | None = None  # only used when action_type == github_create_issue
+    issue_body: str | None = None
 
 
 class ActionPlanOutput(BaseModel):

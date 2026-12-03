@@ -18,5 +18,10 @@ class RealTelegramNotifier(TelegramNotifier):
             raise IntegrationUnavailableError("Telegram sendMessage request failed") from exc
         if resp.status_code >= 500 or resp.status_code == 429:
             raise IntegrationUnavailableError(f"Telegram unavailable ({resp.status_code})")
-        resp.raise_for_status()
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise IntegrationUnavailableError(
+                f"Telegram sendMessage returned {resp.status_code}: {resp.text[:300]}"
+            ) from exc
         return resp.json()

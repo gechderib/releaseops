@@ -17,6 +17,7 @@ from app.routers import (
     repositories,
     risk,
     webhooks,
+    workspace,
 )
 from app.scheduler.jobs import start_scheduler, stop_scheduler
 
@@ -29,12 +30,7 @@ logger = logging.getLogger("releasops")
 async def lifespan(app: FastAPI):
     settings.validate_integration_credentials()
     scheduler = start_scheduler()
-    logger.info(
-        "ReleaseOps backend starting (mock_github=%s mock_llm=%s mock_telegram=%s)",
-        settings.use_mock_github(),
-        settings.use_mock_llm(),
-        settings.use_mock_telegram(),
-    )
+    logger.info("ReleaseOps backend starting (real GitHub/Gemini/Telegram integrations)")
     yield
     stop_scheduler(scheduler)
 
@@ -61,6 +57,7 @@ app.include_router(actions.router)
 app.include_router(analytics.router)
 app.include_router(knowledge.router)
 app.include_router(audit.router)
+app.include_router(workspace.router)
 
 
 @app.get("/health")

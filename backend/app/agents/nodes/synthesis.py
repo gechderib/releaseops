@@ -20,7 +20,11 @@ def synthesis_node(state: InvestigationState) -> dict:
                 "analysis, and retrieved knowledge into a structured incident "
                 "report. Clearly separate observed facts from hypotheses, cite "
                 "evidence for every material claim, and call out missing or "
-                "contradictory information instead of inventing a root cause."
+                "contradictory information instead of inventing a root cause. "
+                "For recommended_actions, action_type MUST be exactly one of "
+                "'github_create_issue' or 'github_rerun_workflow' -- these are "
+                "the only two actions this system is allowed to take; do not "
+                "describe a free-text remediation step as an action_type."
             ),
             schema=IncidentReport,
             context={

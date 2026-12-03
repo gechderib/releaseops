@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+import app.policy.engine as policy_engine
 from app.errors import ConflictError, ForbiddenError
 from app.models.action import ActionStatus, ProposedAction
 from app.models.incident import Incident, IncidentSeverity, IncidentStatus
@@ -11,6 +12,24 @@ from app.models.user import User, UserRole
 from app.models.workspace import Workspace
 from app.policy.engine import approve_action, reject_action
 from app.security import hash_password
+
+
+class _FakeGitHubConnector:
+    """Test double standing in for the real network call -- this policy-engine
+    unit test is about the approval/role/eligibility logic, not about
+    exercising a real GitHub call (that's covered by manual/real-mode testing
+    against an actual repo, since this build has no mock connector)."""
+
+    def create_issue(self, repo_external_id, title, body):
+        return {"number": 1, "html_url": f"https://github.com/{repo_external_id}/issues/1"}
+
+    def rerun_workflow(self, repo_external_id, run_id):
+        return {"run_id": run_id, "status": "queued"}
+
+
+@pytest.fixture(autouse=True)
+def _fake_github_connector(monkeypatch):
+    monkeypatch.setattr(policy_engine, "get_github_connector", lambda: _FakeGitHubConnector())
 
 
 def _make_incident_with_action(db, *, action_type="github_create_issue", repo_enabled=True):

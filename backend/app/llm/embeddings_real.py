@@ -1,4 +1,5 @@
 from google import genai
+from google.genai import types
 
 from app.config import get_settings
 from app.errors import IntegrationUnavailableError
@@ -16,6 +17,10 @@ class RealEmbeddingClient(EmbeddingClient):
             response = self._client.models.embed_content(
                 model=settings.embedding_model,
                 contents=text,
+                # gemini-embedding-001 defaults to 3072-dim output; pin it to
+                # EMBEDDING_DIM so it always matches the pgvector column size
+                # (changing EMBEDDING_DIM still requires a new migration).
+                config=types.EmbedContentConfig(output_dimensionality=settings.embedding_dim),
             )
         except Exception as exc:
             raise IntegrationUnavailableError(f"Gemini embed_content failed: {exc}") from exc

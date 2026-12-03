@@ -1,7 +1,7 @@
-"""Idempotent seed of sample runbooks/resolved incidents (FR-08), one per mock
-GitHub failure scenario (see app/connectors/github_mock.py) so a demo walking
-through several incidents reliably exercises the RAG 'knowledge found' path,
-not just the honest 'none found' fallback.
+"""Idempotent seed of sample runbooks/resolved incidents (FR-08), covering a
+handful of common CI failure categories so a demo walking through several
+incidents reliably exercises the RAG 'knowledge found' path, not just the
+honest 'none found' fallback.
 """
 
 import logging
