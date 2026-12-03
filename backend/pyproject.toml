@@ -1,0 +1,46 @@
+[project]
+name = "releasops-backend"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "apscheduler>=3.11.3",
+    "fastapi>=0.165.1",
+    "google-genai>=3.7.0",
+    "httpx>=0.29.0",
+    "langgraph>=1.2.25",
+    "passlib[bcrypt]>=1.9.6",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic[email]>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "python-jose[cryptography]>=3.5.0",
+    "sqlalchemy>=2.1.9",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ISC", "S"]
+ignore = [
+    "B008",   # FastAPI's Depends(...)/Query(...) in defaults is the idiomatic pattern
+    "ISC004", # implicit string concat in a collection literal is intentional here (wrapped runbook text)
+    "UP047",  # explicit TypeVar (not PEP 695 syntax) kept for readability
+    "UP042",  # (str, enum.Enum) kept instead of enum.StrEnum for consistency across all models
+    "S105",   # flags OAuth2 "bearer" literal and the intentionally-documented demo seed password
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105"]  # assert is how pytest tests assert; no real secrets in test fixtures

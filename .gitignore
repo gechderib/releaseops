@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+backend/.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# Docker
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# DB data volume (bind-mounted dev data, if any)
+pgdata/

@@ -1,0 +1,22 @@
+from google import genai
+
+from app.config import get_settings
+from app.errors import IntegrationUnavailableError
+from app.llm.base import EmbeddingClient
+
+settings = get_settings()
+
+
+class RealEmbeddingClient(EmbeddingClient):
+    def __init__(self) -> None:
+        self._client = genai.Client(api_key=settings.gemini_api_key)
+
+    def embed(self, text: str) -> list[float]:
+        try:
+            response = self._client.models.embed_content(
+                model=settings.embedding_model,
+                contents=text,
+            )
+        except Exception as exc:
+            raise IntegrationUnavailableError(f"Gemini embed_content failed: {exc}") from exc
+        return list(response.embeddings[0].values)
