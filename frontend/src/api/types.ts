@@ -213,3 +213,7 @@ export interface AuditEventList {
   items: AuditEvent[];
   total: number;
 }
+
+export interface WorkspaceSettings {
+  telegram_chat_id: string | null;
+}

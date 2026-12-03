@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { audit, repositories } from "../api/endpoints";
+import { audit, repositories, workspace } from "../api/endpoints";
 import type { AuditEvent, Repository } from "../api/types";
 import EmptyState from "../components/common/EmptyState";
 import { RoleGate, RequireAuth } from "../auth/RequireRole";
 import { useAuth } from "../auth/AuthContext";
 import { ApiError } from "../api/client";
 
-const TABS = ["Repositories", "Users", "Audit Log"] as const;
+const TABS = ["Repositories", "Notifications", "Users", "Audit Log"] as const;
 
 const SEEDED_USERS = [
   { email: "developer@releasops.demo", role: "developer" },
@@ -80,6 +80,61 @@ function RepositoriesTab() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function NotificationsTab() {
+  const [chatId, setChatId] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    workspace
+      .getSettings()
+      .then((s) => setChatId(s.telegram_chat_id ?? ""))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function save() {
+    setError(null);
+    setSaved(false);
+    try {
+      await workspace.updateSettings({ telegram_chat_id: chatId || null });
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save");
+    }
+  }
+
+  if (loading) return <p className="text-sm text-slate-500">Loading...</p>;
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <h2 className="text-sm font-semibold">Telegram destination</h2>
+      <p className="text-xs text-slate-500">
+        Incident and action-decision notifications are sent here. Leave blank to disable Telegram
+        notifications (the mock connector logs them instead of sending).
+      </p>
+      <RoleGate roles={["administrator"]}>
+        <div className="flex items-center gap-2">
+          <input
+            placeholder="Telegram chat id"
+            value={chatId}
+            onChange={(e) => setChatId(e.target.value)}
+            className="flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+          />
+          <button
+            onClick={save}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white dark:bg-slate-100 dark:text-slate-900"
+          >
+            Save
+          </button>
+        </div>
+        {saved && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved.</p>}
+        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      </RoleGate>
     </div>
   );
 }
@@ -159,6 +214,7 @@ export default function SettingsPage() {
         </div>
 
         {tab === "Repositories" && <RepositoriesTab />}
+        {tab === "Notifications" && <NotificationsTab />}
         {tab === "Users" && <UsersTab />}
         {tab === "Audit Log" && <AuditLogTab />}
       </div>

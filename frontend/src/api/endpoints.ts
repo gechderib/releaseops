@@ -12,6 +12,7 @@ import type {
   Repository,
   RiskAssessment,
   User,
+  WorkspaceSettings,
 } from "./types";
 
 export const auth = {
@@ -75,6 +76,12 @@ export const knowledge = {
   list: () => apiRequest<KnowledgeSource[]>("/knowledge/sources"),
   create: (data: { source_type: string; title: string; raw_text: string }) =>
     apiRequest<KnowledgeSource>("/knowledge/sources", { method: "POST", body: data }),
+};
+
+export const workspace = {
+  getSettings: () => apiRequest<WorkspaceSettings>("/workspace/settings"),
+  updateSettings: (data: Partial<WorkspaceSettings>) =>
+    apiRequest<WorkspaceSettings>("/workspace/settings", { method: "PATCH", body: data }),
 };
 
 export const audit = {

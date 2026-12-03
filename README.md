@@ -1,6 +1,6 @@
 # ReleaseOps AI
 
-An AI-powered DevOps reliability and release-intelligence platform. This repository is the **MVP vertical-slice scaffold**: a LangGraph-orchestrated investigation pipeline, a deterministic release-risk engine, a human-approval gate for any state-changing action, pgvector-backed RAG over runbooks/resolved incidents, and a React dashboard -- all runnable with **zero external credentials** via mock adapters that stand in for GitHub, Gemini, and Telegram.
+An AI-powered DevOps reliability and release-intelligence platform. This repository is the **MVP vertical-slice**: a LangGraph-orchestrated investigation pipeline, a deterministic release-risk engine, a human-approval gate for any state-changing action, pgvector-backed RAG over runbooks/resolved incidents, and a React dashboard -- wired to **real** GitHub, Gemini, and Telegram integrations (no mock/demo mode; real credentials are required to run it).
 
 See [`docs/SRS.md`](docs/SRS.md) (if present) or the original SRS for the full product spec. This README covers what's actually implemented here.
 
@@ -22,20 +22,24 @@ GitHub webhook -> signature verify + dedup -> evidence collection (GitHub connec
 | Agent orchestration | LangGraph |
 | Database | PostgreSQL + pgvector |
 | Background jobs | APScheduler (in-process with the API) |
-| LLM | Google Gemini (mockable) |
-| External integrations | GitHub REST API, Telegram Bot API (both mockable) |
+| LLM | Google Gemini |
+| External integrations | GitHub REST API, Telegram Bot API |
 
-## Quickstart (Docker Compose, no credentials needed)
+## Quickstart (Docker Compose)
+
+Requires real credentials for all three integrations -- see **Credentials** below. The backend fails fast at startup if any are missing.
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # then fill in GITHUB_TOKEN, GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 docker compose up --build
 ```
 
 This starts Postgres+pgvector, the FastAPI backend (migrations + demo-data seeding run automatically on boot), and the React frontend.
 
-- Frontend: http://localhost:5173
-- API: http://localhost:8000/api/v1 (interactive docs at http://localhost:8000/docs)
+- Frontend: http://localhost:5173 (or whatever `FRONTEND_PORT` is set to in `.env`)
+- API: http://localhost:8000/api/v1 (or `BACKEND_PORT`; interactive docs at `/docs`)
+
+If `5432`/`8000`/`5173` are already in use by something else on your machine, set `DB_PORT` / `BACKEND_PORT` / `FRONTEND_PORT` in `.env` to free ports instead -- only the host-side mapping changes, containers still talk to each other over the internal ports. If you change `BACKEND_PORT` or `FRONTEND_PORT`, also update `VITE_API_BASE_URL` and `CORS_ORIGINS` in `.env` to match (see the comments there).
 
 ### Demo accounts
 
@@ -48,44 +52,39 @@ All seeded with password `demo-password-123`:
 | `lead@releasops.demo` | Engineering Lead |
 | `admin@releasops.demo` | Administrator |
 
-### Running the end-to-end demo
+### Running the end-to-end flow
 
-With the stack up, trigger a simulated failed GitHub Actions run:
+1. Register the target repository (as `admin@releasops.demo`, via Settings -> Repositories or `POST /api/v1/repositories`) with `external_repo_id` set to its exact `owner/repo` form.
+2. Stand up a public tunnel to the backend (e.g. `ngrok http <BACKEND_PORT>`) and configure a webhook on that repo: payload URL `https://<tunnel>/api/v1/webhooks/github`, content type `application/json`, secret matching `GITHUB_WEBHOOK_SECRET`, event **"Workflow runs"** only.
+3. Trigger or wait for a failing GitHub Actions run. GitHub POSTs to the webhook; within a few seconds the backend will have collected real evidence, run the full LangGraph investigation (real Gemini), computed a risk-contextualized report, and proposed at least one remediation action.
 
-```bash
-cd backend
-uv run python scripts/send_sample_webhook.py
-```
+Alternatively, to investigate an already-failed run without waiting for a new webhook delivery, call `POST /api/v1/incidents/{incident_id}/investigate`, or drive `app.services.investigation_service.investigate_workflow_failure` directly for a one-off run.
 
-This signs and POSTs a `workflow_run` failure webhook. Within a few seconds the backend will have collected (mock) evidence, run the full LangGraph investigation, computed a risk-contextualized report, and proposed at least one remediation action. Open the frontend, sign in as `sre@releasops.demo`, and you'll see:
+Open the frontend, sign in as `sre@releasops.demo`, and you'll see:
 
 1. **Dashboard** -- the new incident, failure-category breakdown, MTTA/MTTR tiles.
 2. **Incidents -> incident detail** -- summary, probable causes with confidence, evidence excerpts, related commits, retrieved knowledge (with relevance scores), uncertainty notes, and a feedback widget.
 3. **Approvals** -- the proposed GitHub action(s) (e.g. `github_create_issue`), with full parameters, awaiting your approval.
-4. Approve one -- the mock GitHub connector "executes" it, an audit event is recorded (visible under Settings -> Audit Log as an admin/eng-lead), and a Telegram notification is logged (visible in `docker compose logs backend`, since Telegram is mocked by default).
+4. Approve one -- a real GitHub issue is created, an audit event is recorded (visible under Settings -> Audit Log as an admin/eng-lead), and a real Telegram notification is sent.
 5. **Risk View** -- trigger a standalone pull-request risk assessment and see the deterministic score, factor breakdown, and AI rationale.
 
-Re-running the same `--run-id` (or re-POSTing the same webhook delivery) demonstrates idempotency: no duplicate incident is created.
+Re-POSTing the same webhook delivery demonstrates idempotency: no duplicate incident is created.
 
-## Mock vs. real integrations
+## Credentials
 
-Every external call (GitHub, Gemini, Telegram) goes through an interface with a mock and a real implementation, selected by env flags -- no code changes are needed to go from the demo to real credentials.
+All three are required; the backend raises a clear error at startup if any is missing (see `app.config.Settings.validate_integration_credentials`).
 
-```bash
-# .env
-MOCK_INTEGRATIONS=false      # or leave true and flip only one service below
-# MOCK_GITHUB=false
-# MOCK_LLM=false
-# MOCK_TELEGRAM=false
+| Variable | Where to get it |
+|---|---|
+| `GITHUB_TOKEN` | github.com/settings/personal-access-tokens/new -- fine-grained PAT scoped to the target repo: Actions (read+write), Issues (read+write), Contents (read), Pull requests (read) |
+| `GITHUB_WEBHOOK_SECRET` | Any random string you choose (`openssl rand -hex 20`); must match the repo's webhook config |
+| `GEMINI_API_KEY` | aistudio.google.com -> Get API key |
+| `TELEGRAM_BOT_TOKEN` | Message **@BotFather** on Telegram -> `/newbot` |
+| `TELEGRAM_CHAT_ID` | Message your bot once, then `GET https://api.telegram.org/bot<TOKEN>/getUpdates` and read `result[].message.chat.id` |
 
-GITHUB_TOKEN=ghp_...
-GITHUB_WEBHOOK_SECRET=<a real secret shared with your GitHub webhook config>
-GEMINI_API_KEY=...
-TELEGRAM_BOT_TOKEN=...
-TELEGRAM_CHAT_ID=...
-```
+`GEMINI_MODEL` / `EMBEDDING_MODEL` are plain config values, not hardcoded -- check `aistudio.google.com` for current model names if the defaults in `.env.example` ever stop working (provider model names change over time). If you change `EMBEDDING_DIM`, a new Alembic migration is needed to resize the `knowledge_chunks.embedding` pgvector column.
 
-The backend fails fast at startup (not silently) if a service is set to real mode without its credential present. Mock mode isn't a static fixture: the mock GitHub connector generates deterministic-but-varied failure scenarios (seeded by repo+run id), the mock Gemini client runs real rule-based heuristics over that mocked evidence, and the mock embedding client uses a bag-of-tokens hash so RAG similarity search behaves sensibly without any external embedding API.
+`TELEGRAM_CHAT_ID` is also overridable per-workspace via `PATCH /api/v1/workspace/settings` (admin only) or Settings -> Notifications in the UI; the env value is just the default.
 
 ## Local development (without Docker)
 
@@ -117,7 +116,7 @@ cd backend
 uv run pytest
 ```
 
-The test suite creates its schema with `create_all` and does **not** drop it afterwards, so it's safe to point `DATABASE_URL` at the same database your dev Compose stack uses; each test also runs in its own rolled-back transaction.
+The test suite creates its schema with `create_all` and does **not** drop it afterwards, so it's safe to point `DATABASE_URL` at the same database your dev Compose stack uses; each test also runs in its own rolled-back transaction. Tests that exercise a full LangGraph run (real Gemini calls) are skipped automatically if `GEMINI_API_KEY` isn't set in the environment; the policy-engine approval tests use a small in-file test double for the GitHub connector so they don't depend on network access or a real repo.
 
 ## Project structure
 
@@ -126,8 +125,8 @@ backend/app/
   models/        SQLAlchemy models (one per data-model entity)
   schemas/        Pydantic request/response schemas + the agent structured-output contract
   routers/        FastAPI routers (one per API resource)
-  connectors/     GitHub + Telegram: ABC + mock + real + factory (the mock/real swap boundary)
-  llm/            Gemini chat + embeddings: ABC + mock + real + factory
+  connectors/     GitHub + Telegram: ABC + real implementation + factory
+  llm/            Gemini chat + embeddings: ABC + real implementation + factory
   agents/         The LangGraph investigation graph (state, 8 nodes, bounded retry)
   risk_engine/    Deterministic, LLM-independent release-risk scoring
   policy/         Action allowlist + approval/execution engine

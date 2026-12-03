@@ -14,7 +14,7 @@ services:
       timeout: 5s
       retries: 10
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
 
   backend:
     build:
@@ -33,7 +33,7 @@ services:
       - ./backend/tests:/app/tests
       - ./backend/scripts:/app/scripts
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
@@ -53,7 +53,7 @@ services:
       - ./frontend/public:/app/public
       - ./frontend/index.html:/app/index.html
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-5173}:5173"
 
 volumes:
   pgdata:
